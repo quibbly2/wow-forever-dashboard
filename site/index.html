@@ -3,6 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e14">
+  <meta name="description" content="Live auction house prices, flips, faction gaps and raid costs for WoW Forever (US, Normal), updated every hour.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="WF·AH">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>WoW Forever AH Prices</title>
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts.css?v=dev">
@@ -472,6 +480,7 @@
       <button type="button" data-mview="gaps">Faction gaps</button><button type="button" data-mview="craft">Crafting</button>
       <button type="button" data-mview="invest">Invest</button><button type="button" data-mview="sectors">Sectors</button>
       <button type="button" data-mview="live">Live map</button><button type="button" data-mview="raid">Raid night</button>
+      <button type="button" data-about>About</button>
     </div>
     <button type="button" data-mview="news" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H5a1 1 0 0 1-1-1zM17 9h3v9a1 1 0 0 1-1 1h-2M7 8h7M7 12h7M7 16h4"/></svg>News</button>
     <button type="button" data-mview="prices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20V8"/></svg>Prices</button>
@@ -481,8 +490,43 @@
   </nav>
   <footer>
     Data from Blizzard's Game Data API, scanned about hourly. Names, tooltips and suffix names for items missing from Blizzard's item data: <a href="https://umbralmarket.com/forever">Data by Umbral Market</a>. Per-house sales for tracked items until then: <a href="https://www.wowauctions.net/">Prices: WoWAuctions.net</a>. Market value = recent sale prices blended with the cheapest 15% of listed units, weighted by how much sold (hover ⓘ next to Price). Forever's auction endpoints are undocumented and may change.
-    Keys: <kbd>/</kbd> search · <kbd>F1</kbd>–<kbd>F8</kbd> views · <kbd>W</kbd> watchlist · <kbd>P</kbd> portfolio · <kbd>Esc</kbd> close.
+    Keys: <kbd>/</kbd> search · <kbd>F1</kbd>–<kbd>F10</kbd> views · <kbd>W</kbd> watchlist · <kbd>P</kbd> portfolio · <kbd>Esc</kbd> close.
+    <button type="button" class="fk about-open" data-about>About this site</button>
   </footer>
+  <dialog id="about" aria-labelledby="about-title">
+    <div class="detail-bar"><span class="brand">WF·AH</span><span class="dim">About</span><form method="dialog"><button class="fk" aria-label="Close"><b>ESC</b>Back</button></form></div>
+    <div class="about-body">
+      <h2 id="about-title">Auction prices for WoW Forever</h2>
+      <p>A free price site for the US Normal ruleset: the Horde and Alliance auction houses and neutral Blackwater. Every hour it reads all three houses from Blizzard's Game Data API and works out prices, what's selling, and where the gold is.</p>
+      <h3>What each tab is for</h3>
+      <ul>
+        <li><b>News</b> · a short market briefing three times a day.</li>
+        <li><b>Prices</b> · every item in every house. Click any item for its chart, where to sell it and at what price.</li>
+        <li><b>Flips</b> · buy-low, relist-higher chances inside one house.</li>
+        <li><b>Faction gaps</b> · items cheaper in one house than another. Horde and Alliance trade only through Blackwater.</li>
+        <li><b>Crafting</b> · what's profitable to craft at today's prices.</li>
+        <li><b>Invest</b> · items that tend to rise as the season goes on.</li>
+        <li><b>Sectors</b> · the market by category.</li>
+        <li><b>Trades</b> · log your own buys and sells and see your profit.</li>
+        <li><b>Live</b> · a map of the three houses and the gold moving between them.</li>
+        <li><b>Raid night</b> · what your consumables cost and where they're cheapest.</li>
+      </ul>
+      <h3>How to read the prices</h3>
+      <ul>
+        <li><b>Lowest buyout</b> · the cheapest single unit listed right now.</li>
+        <li><b>Market value</b> · what it really trades at: recent sale prices blended with the cheapest listings, so one cheap or silly listing doesn't move it.</li>
+        <li><b>Confidence</b> · High, Medium or Low on flips and gaps, from how fast the item actually sells where you'd sell it.</li>
+        <li>Sales are estimated from listings that disappear between hourly scans, so they're a floor, not an exact count.</li>
+      </ul>
+      <h3>Tips</h3>
+      <ul>
+        <li>Set <b>Your side</b> at the top once, and every tab shows only the houses you can buy and sell in.</li>
+        <li>Every view has its own link: open an item and use <b>Copy link</b> to share it in guild chat.</li>
+        <li>On a phone, use your browser's <b>Add to Home Screen</b> to open it like an app.</li>
+      </ul>
+      <p class="dim">Fan-made and not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft is a trademark of Blizzard Entertainment. Item names and tooltips also from <a href="https://umbralmarket.com/forever">Umbral Market</a>; early per-house sales from <a href="https://www.wowauctions.net/">WoWAuctions.net</a>.</p>
+    </div>
+  </dialog>
   <script src="sync.js?v=dev"></script>
   <script src="trades.js?v=dev"></script>
   <script src="alerts.js?v=dev"></script>

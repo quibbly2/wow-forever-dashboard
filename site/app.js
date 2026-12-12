@@ -3496,6 +3496,12 @@ async function renderCraft() {
 // ---------- wiring ----------
 // Item window: a click outside it (on the dimmed backdrop) closes it, like Esc and Back.
 document.getElementById("detail").addEventListener("close", urlSync);
+// About: opened from the footer or the phone menu; closes with Esc, Back, or a click outside.
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-about]")) { e.preventDefault(); document.getElementById("mbar-more")?.setAttribute("hidden", ""); document.getElementById("about")?.showModal(); }
+  const ab = document.getElementById("about");
+  if (ab?.open && e.target === ab) ab.close();
+});
 document.getElementById("share-link")?.addEventListener("click", async e => {
   const b = e.currentTarget, was = b.textContent;
   try { await navigator.clipboard.writeText(location.href); b.textContent = "Link copied"; }
