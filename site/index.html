@@ -19,7 +19,7 @@
     <form class="cmd" role="search" onsubmit="return false">
       <label for="search">CMD&gt;</label>
       <div class="ac-wrap">
-        <input id="search" type="search" placeholder="Search item, category or ID  ( / )" autocomplete="off"
+        <input id="search" type="text" enterkeyhint="search" placeholder="Search item, category or ID  ( / )" autocomplete="off"
           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-list">
         <ul id="search-list" class="ac" role="listbox" aria-label="Matching items" hidden></ul>
       </div>
@@ -29,17 +29,17 @@
   </header>
   <div class="live-banner" id="live-banner" hidden></div>
   <div class="sr-only" id="live-sr" role="status" aria-live="polite"></div>
-  <div class="ticker" id="ticker" aria-label="Top sectors by gold traded, with their biggest 24-hour movers"></div>
+  <div class="ticker" id="ticker" role="group" aria-label="Top sectors by gold traded, with their biggest 24-hour movers"></div>
 
   <nav class="tabs" role="tablist" aria-label="Views">
-    <button class="fk" role="tab" data-view="news" aria-selected="true"><b>F1</b>News</button>
-    <button class="fk" role="tab" data-view="prices" aria-selected="false"><b>F2</b>Prices</button>
-    <button class="fk" role="tab" data-view="flips" aria-selected="false"><b>F3</b>Flips</button>
-    <button class="fk" role="tab" data-view="gaps" aria-selected="false"><b>F4</b>Faction gaps</button>
-    <button class="fk" role="tab" data-view="craft" aria-selected="false"><b>F5</b>Crafting</button>
-    <button class="fk" role="tab" data-view="invest" aria-selected="false"><b>F6</b>Invest</button>
-    <button class="fk" role="tab" data-view="sectors" aria-selected="false"><b>F7</b>Sectors</button>
-    <button class="fk" role="tab" data-view="trades" aria-selected="false"><b>F8</b>Trades</button>
+    <button class="fk" role="tab" id="tab-news" aria-controls="view-news" data-view="news" aria-selected="true"><b>F1</b>News</button>
+    <button class="fk" role="tab" id="tab-prices" aria-controls="view-prices" data-view="prices" aria-selected="false"><b>F2</b>Prices</button>
+    <button class="fk" role="tab" id="tab-flips" aria-controls="view-flips" data-view="flips" aria-selected="false"><b>F3</b>Flips</button>
+    <button class="fk" role="tab" id="tab-gaps" aria-controls="view-gaps" data-view="gaps" aria-selected="false"><b>F4</b>Faction gaps</button>
+    <button class="fk" role="tab" id="tab-craft" aria-controls="view-craft" data-view="craft" aria-selected="false"><b>F5</b>Crafting</button>
+    <button class="fk" role="tab" id="tab-invest" aria-controls="view-invest" data-view="invest" aria-selected="false"><b>F6</b>Invest</button>
+    <button class="fk" role="tab" id="tab-sectors" aria-controls="view-sectors" data-view="sectors" aria-selected="false"><b>F7</b>Sectors</button>
+    <button class="fk" role="tab" id="tab-trades" aria-controls="view-trades" data-view="trades" aria-selected="false"><b>F8</b>Trades</button>
     <span class="spacer"></span>
     <label class="realm" title="Region and ruleset the prices come from">Market <select id="realm"><option>US · Normal</option></select></label>
     <details class="house-pick" id="house-pick"><summary title="Auction houses shown on every tab">Houses <b id="house-sum">All</b></summary><div class="house-menu" id="house-menu" role="group" aria-label="Houses shown"></div></details>
@@ -75,7 +75,7 @@
     </aside>
     </div>
     <div class="col-main">
-      <section id="view-prices" class="view panel" hidden>
+      <section id="view-prices" class="view panel" role="tabpanel" aria-labelledby="tab-prices" hidden>
         <h2 class="panel-head">Prices · <span id="price-scope">all houses</span> <span id="price-count"></span></h2>
         <details class="filters" id="filters" open>
           <summary>Filters <span id="f-active" class="dim"></span></summary>
@@ -90,10 +90,10 @@
               <label class="check"><input type="checkbox" id="f-all"> Listed in every house</label>
             </div>
             <div class="frow">
-              <label>Price <input id="f-pmin" placeholder="min · 1g 50s" size="11"> – <input id="f-pmax" placeholder="max" size="11"></label>
-              <label>Qty <input id="f-qmin" type="number" min="0" placeholder="min"> – <input id="f-qmax" type="number" min="0" placeholder="max"></label>
+              <span class="rng" role="group" aria-label="Price"><label for="f-pmin">Price</label> <input id="f-pmin" aria-label="Price min" placeholder="min · 1g 50s" size="11"> – <input id="f-pmax" aria-label="Price max" placeholder="max" size="11"></span>
+              <span class="rng" role="group" aria-label="Qty"><label for="f-qmin">Qty</label> <input id="f-qmin" aria-label="Qty min" type="number" min="0" placeholder="min"> – <input id="f-qmax" aria-label="Qty max" type="number" min="0" placeholder="max"></span>
               <label>Listings ≥ <input id="f-lmin" type="number" min="0"></label>
-              <label>24h % <input id="f-cmin" type="number" step="0.5" placeholder="min"> – <input id="f-cmax" type="number" step="0.5" placeholder="max"></label>
+              <span class="rng" role="group" aria-label="24h %"><label for="f-cmin">24h %</label> <input id="f-cmin" aria-label="24h % min" type="number" step="0.5" placeholder="min"> – <input id="f-cmax" aria-label="24h % max" type="number" step="0.5" placeholder="max"></span>
               <label>Spread ≥ <input id="f-spread" type="number" min="0" step="1" placeholder="%"> %</label>
               <label class="check" title="A 15%+ gap between houses that can trade, with 5+ listed; or a same-house flip: a gear bid 20%+ under market value with under 2 h left, or listings 15%+ under market value (Top flips)"><input type="checkbox" id="f-flip"> Flippable</label>
             </div>
@@ -119,7 +119,7 @@
         <div class="pager"><button class="fk" id="more" hidden>Show more</button></div>
       </section>
 
-      <section id="view-flips" class="view panel" hidden>
+      <section id="view-flips" class="view panel" role="tabpanel" aria-labelledby="tab-flips" hidden>
         <h2 class="panel-head" id="spreads">Flips · same house, after AH cut <span>buy and relist in one house</span></h2>
         <div class="controls">
           <label>House <select id="spread-house"><option value="any">Every house</option></select></label>
@@ -136,7 +136,7 @@
         </div>
       </section>
 
-      <section id="view-gaps" class="view panel" hidden>
+      <section id="view-gaps" class="view panel" role="tabpanel" aria-labelledby="tab-gaps" hidden>
         <h2 class="panel-head">Faction gaps · after AH cut <span>5% faction · 15% Blackwater</span></h2>
         <div class="controls">
           <label>Route
@@ -165,22 +165,22 @@
                 <option value="3">Rare</option><option value="4">Epic</option><option value="5">Legendary</option></select></label>
             </div>
             <div class="frow">
-              <label title="Lowest buyout in the house you buy from">Buy price <input id="g-pmin" placeholder="min · 1g 50s" size="11"> – <input id="g-pmax" placeholder="max" size="11"></label>
-              <label title="Units listed in the house you buy from">Qty <input id="g-qmin" type="number" min="0" placeholder="min"> – <input id="g-qmax" type="number" min="0" placeholder="max"></label>
+              <span class="rng" role="group" aria-label="Buy price" title="Lowest buyout in the house you buy from"><label for="g-pmin">Buy price</label> <input id="g-pmin" aria-label="Buy price min" placeholder="min · 1g 50s" size="11"> – <input id="g-pmax" aria-label="Buy price max" placeholder="max" size="11"></span>
+              <span class="rng" role="group" aria-label="Qty" title="Units listed in the house you buy from"><label for="g-qmin">Qty</label> <input id="g-qmin" aria-label="Qty min" type="number" min="0" placeholder="min"> – <input id="g-qmax" aria-label="Qty max" type="number" min="0" placeholder="max"></span>
               <label title="Listings in the house you buy from">Listings ≥ <input id="g-lmin" type="number" min="0"></label>
-              <label title="24-hour change in the house you buy from">24h % <input id="g-cmin" type="number" step="0.5" placeholder="min"> – <input id="g-cmax" type="number" step="0.5" placeholder="max"></label>
+              <span class="rng" role="group" aria-label="24h %" title="24-hour change in the house you buy from"><label for="g-cmin">24h %</label> <input id="g-cmin" aria-label="24h % min" type="number" step="0.5" placeholder="min"> – <input id="g-cmax" aria-label="24h % max" type="number" step="0.5" placeholder="max"></span>
             </div>
             <div class="frow">
-              <label title="Units sold a day in the house you sell to, last 7 days">Sells / day <input id="g-smin" type="number" min="0" placeholder="min"> – <input id="g-smax" type="number" min="0" placeholder="max"></label>
-              <label title="Share of listings that sold (not expired or cancelled) in the house you sell to, last 7 days">Sell-through <input id="g-tmin" type="number" min="0" max="100" step="5" placeholder="min %"> – <input id="g-tmax" type="number" min="0" max="100" step="5" placeholder="max %"></label>
-              <label title="Profit each as a share of the buy price">Margin <input id="g-margin" type="number" step="1" placeholder="min %"> – <input id="g-mmax" type="number" step="1" placeholder="max %"></label>
+              <span class="rng" role="group" aria-label="Sells / day" title="Units sold a day in the house you sell to, last 7 days"><label for="g-smin">Sells / day</label> <input id="g-smin" aria-label="Sells / day min" type="number" min="0" placeholder="min"> – <input id="g-smax" aria-label="Sells / day max" type="number" min="0" placeholder="max"></span>
+              <span class="rng" role="group" aria-label="Sell-through" title="Share of listings that sold (not expired or cancelled) in the house you sell to, last 7 days"><label for="g-tmin">Sell-through</label> <input id="g-tmin" aria-label="Sell-through min" type="number" min="0" max="100" step="5" placeholder="min %"> – <input id="g-tmax" aria-label="Sell-through max" type="number" min="0" max="100" step="5" placeholder="max %"></span>
+              <span class="rng" role="group" aria-label="Margin" title="Profit each as a share of the buy price"><label for="g-margin">Margin</label> <input id="g-margin" aria-label="Margin min" type="number" step="1" placeholder="min %"> – <input id="g-mmax" aria-label="Margin max" type="number" step="1" placeholder="max %"></span>
             </div>
             <div class="frow">
-              <label title="Sell price after the sell house's cut, minus the buy price">Profit each <input id="g-emin" placeholder="min · 50s" size="9"> – <input id="g-emax" placeholder="max" size="9"></label>
-              <label title="Expected profit a day: profit each × units a day × sell-through in the house you sell to">Profit / day <input id="g-dmin" placeholder="min · 5g" size="9"> – <input id="g-dmax" placeholder="max" size="9"></label>
+              <span class="rng" role="group" aria-label="Profit each" title="Sell price after the sell house's cut, minus the buy price"><label for="g-emin">Profit each</label> <input id="g-emin" aria-label="Profit each min" placeholder="min · 50s" size="9"> – <input id="g-emax" aria-label="Profit each max" placeholder="max" size="9"></span>
+              <span class="rng" role="group" aria-label="Profit / day" title="Expected profit a day: profit each × units a day × sell-through in the house you sell to"><label for="g-dmin">Profit / day</label> <input id="g-dmin" aria-label="Profit / day min" placeholder="min · 5g" size="9"> – <input id="g-dmax" aria-label="Profit / day max" placeholder="max" size="9"></span>
             </div>
             <div class="frow">
-              <label title="Hours this gap has been open, at every hourly scan">Open for <input id="g-omin" type="number" min="0" placeholder="min h"> – <input id="g-omax" type="number" min="0" placeholder="max h"></label>
+              <span class="rng" role="group" aria-label="Open for" title="Hours this gap has been open, at every hourly scan"><label for="g-omin">Open for</label> <input id="g-omin" aria-label="Open for min" type="number" min="0" placeholder="min h"> – <input id="g-omax" aria-label="Open for max" type="number" min="0" placeholder="max h"></span>
               <label title="Median length of past gaps on this route, in hours. Routes with none closed yet are left out when set">Usually lasts ≥ <input id="g-lasts" type="number" min="0" placeholder="h"></label>
               <label title="Share of the last 30 days with a profitable gap on this route">Days with gap ≥ <input id="g-days" type="number" min="0" max="100" step="5" placeholder="%"></label>
               <span class="spacer"></span>
@@ -199,7 +199,7 @@
         </div>
       </section>
 
-      <section id="view-craft" class="view panel" hidden>
+      <section id="view-craft" class="view panel" role="tabpanel" aria-labelledby="tab-craft" hidden>
         <h2 class="panel-head">Crafting for profit <span id="craft-asof"></span></h2>
         <div class="controls craft-profs" id="craft-profs" role="group" aria-label="Professions and your skill levels"></div>
         <div class="controls">
@@ -218,7 +218,7 @@
         </div>
       </section>
 
-      <section id="view-invest" class="view panel" hidden>
+      <section id="view-invest" class="view panel" role="tabpanel" aria-labelledby="tab-invest" hidden>
         <h2 class="panel-head">Investment considerations <span id="invest-asof"></span></h2>
         <div class="invest-strip" id="invest-strip"></div>
         <div class="controls">
@@ -243,7 +243,7 @@
         <details class="table-view"><summary>How calls work and sources</summary><div id="invest-about"></div></details>
       </section>
 
-      <section id="view-sectors" class="view panel" hidden>
+      <section id="view-sectors" class="view panel" role="tabpanel" aria-labelledby="tab-sectors" hidden>
         <h2 class="panel-head">Sector map · market value listed <span>categories as sectors, items as constituents</span></h2>
         <div class="controls">
           <label>Colour <select id="sec-period"><option value="7d">7-day change</option><option value="24h">24-hour change</option></select></label>
@@ -261,7 +261,7 @@
         <div class="sec-tip" id="sec-tip" role="tooltip"></div>
       </section>
 
-      <section id="view-news" class="view panel">
+      <section id="view-news" class="view panel" role="tabpanel" aria-labelledby="tab-news">
         <h2 class="panel-head">News · market briefing <span id="nw-asof"></span></h2>
         <div class="controls">
           <label>Edition <select id="nw-pick"></select></label>
@@ -292,7 +292,7 @@
           <p class="note">Risers and fallers: 100+ sold a day, 30+ listed at both times, worth 10s+. Lowest-buyout swings: the same items, 15%+ moves. Supply shifts: units listed up or down 25% and 20+ units, ranked by the gold value of the change. Stories are ranked by the size of the move times how much the market matters: gold traded a day (units sold a day × market value), counted by its square root, so a busy 15,000g-a-day herb's 25% move outranks a 100% jump in an item that trades 50g a day. Only sales-driven moves make a story: over the window's scanned hours, 5+ units sold, at least a quarter of the item's usual pace, and when listings shrank, sales made up at least half the units that left. A price jump from cheap listings expiring or being pulled, with nobody buying, is left out. Dips: the F3 rule (25%+ under the 7-day median low, 50+ listed) plus 50+ sold a day, 50%+ sell-through and a usual price of 10s+; new means it wasn't a dip when the window opened. Hotfixes: Blizzard notes from the last 3 days that name items (Patch notes section), with how those items moved in the window. Not financial advice.</p>
         </details>
       </section>
-      <section id="view-trades" class="view panel" hidden>
+      <section id="view-trades" class="view panel" role="tabpanel" aria-labelledby="tab-trades" hidden>
         <h2 class="panel-head">Trades · profit tracker <span id="trades-asof"></span></h2>
         <div class="tr-strip" id="tr-strip"></div>
         <div class="controls">

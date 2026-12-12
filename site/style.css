@@ -1036,3 +1036,9 @@ dialog#admin-dlg.ad-open { height: 94vh; }
 @media (max-width: 700px) {
   dialog#admin-dlg, dialog#admin-dlg.ad-open { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; }
 }
+
+/* Min–max filter pairs: a group holding one label and two inputs (a <label> may hold only one input) */
+.frow .rng { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); text-transform: uppercase; }
+.frow .rng label { display: inline; }
+.rng[title] { cursor: help; }
+@media (max-width: 700px) { .filters .frow .rng { flex-wrap: wrap; } }
