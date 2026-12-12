@@ -732,8 +732,9 @@ function sparkSvg(r, w = 84, h = 18) {
     const x = 1 + i * (w - 2) / (n - 1), y = h - 2 - v / 99 * (h - 4);
     d += `${pen ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`; pen = true;
   });
-  const label = `7 day trend${r.sparkHouse ? `, ${r.sparkHouse.name}` : ""}`;
-  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><path d="${d}"/></svg>`;
+  const vals = r.spark.filter(v => v != null), dir = vals.length < 2 ? "flat" : vals.at(-1) - vals[0] > 4 ? "up" : vals[0] - vals.at(-1) > 4 ? "down" : "flat";
+  const label = `7 day trend${r.sparkHouse ? `, ${r.sparkHouse.name}` : ""}: ${dir === "flat" ? "flat" : dir === "up" ? "rising" : "falling"}`;
+  return `<svg class="spark ${dir}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><path d="${d}"/></svg>`;
 }
 // Where a house's prices come from: Blizzard's Forever auction API for one region and ruleset,
 // one house per faction (Blackwater is the neutral, cross-faction house).
@@ -917,7 +918,9 @@ function liveAnnounce({ changes, up, down, newSnapshot }) {
   bar.classList.remove("lv-in"); void bar.offsetWidth; bar.classList.add("lv-in");
   bar.querySelector(".lb-x").onclick = () => { bar.hidden = true; };
   clearTimeout(live.bannerT);
-  live.bannerT = setTimeout(() => { bar.hidden = true; }, 8000);
+  live.bannerT = setTimeout(() => { bar.hidden = true; }, 60000);
+  const keep = document.getElementById("last-snap");
+  if (keep) { keep.hidden = false; keep.innerHTML = `New snapshot${when ? ` ${esc(when)}` : ""}: <span class="chg up">▲${up.toLocaleString()}</span> <span class="chg down">▼${down.toLocaleString()}</span>`; }
 }
 
 // The chosen houses become state.houses on every tab and panel, and rows hide prices from the others.
@@ -1235,12 +1238,15 @@ function sectorTape() {
     const sec = sectors.get(name) || { name, cap: 0, wchg: 0, wsum: 0, items: [] };
     sec.cap += cap; sec.wchg += wchg; sec.wsum += wsum;
     const listed = hs.reduce((n, h) => n + (r.per[h.idx]?.[3] || 0), 0);
-    if (wsum > 0 && listed >= 5) sec.items.push({ r, cap, chg: wchg / wsum });
+    if (listed >= 5) sec.items.push({ r, cap, chg: wsum > 0 ? wchg / wsum : null });
     sectors.set(name, sec);
   }
   return [...sectors.values()].sort((x, y) => y.cap - x.cap).slice(0, SECTORS).map(sec => ({
     ...sec, chg: sec.wsum ? sec.wchg / sec.wsum : null,
-    movers: sec.items.sort((x, y) => Math.abs(y.chg) - Math.abs(x.chg)).slice(0, MOVERS),
+    // Biggest 24h movers once there is a day of history; until then, the items with the most gold traded.
+    movers: (sec.items.some(i => i.chg != null)
+      ? sec.items.filter(i => i.chg != null).sort((x, y) => Math.abs(y.chg) - Math.abs(x.chg))
+      : sec.items.sort((x, y) => y.cap - x.cap)).slice(0, MOVERS),
   }));
 }
 function renderTicker() {
@@ -1253,7 +1259,10 @@ function renderTicker() {
     `<span class="sep" aria-hidden="true">│</span>`).join("");
   if (!run) { el.innerHTML = ""; return; }
   // Two copies side by side: the tape moves left by one copy's width, then loops seamlessly.
-  el.innerHTML = `<div class="tape" style="--dur:${Math.max(30, secs.length * 14)}s"><div class="tape-run">${run}</div><div class="tape-run" aria-hidden="true">${run}</div></div>`;
+  el.innerHTML = `<div class="tape"><div class="tape-run">${run}</div><div class="tape-run" aria-hidden="true">${run}</div></div>`;
+  // A steady reading speed (about 100 px a second) however long the tape is. Hover pauses it.
+  const w = el.querySelector(".tape-run")?.scrollWidth || 0;
+  el.querySelector(".tape").style.setProperty("--dur", `${Math.max(12, Math.round(w / 100))}s`);
 }
 
 // ---------- movers ----------
@@ -2201,16 +2210,34 @@ async function openDetail(id, { keep = false } = {}) {
   // The last range button picked is remembered (localStorage "chartRange"), so every item opens on it.
   let range = kept?.range ?? chartRangePref(), preset = kept?.preset ?? chartRangePref();
   const draw = () => { state.detailRange = range; state.detailPreset = preset; drawChart(hist, range); };
+  // Glide from the range on screen to the new one, then draw the new one exactly (its own labels and ticks).
+  const glide = () => {
+    const from = state.chartView && [state.chartView.t0, state.chartView.t1];
+    drawChart(hist, range);
+    const to = state.chartView && [state.chartView.t0, state.chartView.t1];
+    if (!from || !to) { draw(); return; }
+    const target = range;
+    animateRange(from, to, ([a, b]) => {
+      if (a === to[0] && b === to[1]) { range = target; draw(); } else drawChart(hist, { t0: a, t1: b });
+    });
+  };
   const press = k => body.querySelectorAll("[data-range]").forEach(x => x.setAttribute("aria-pressed", x.dataset.range === k));
   body.querySelectorAll("[data-range]").forEach(b => b.onclick = () => {
     range = preset = b.dataset.range;
     try { localStorage.setItem("chartRange", range); } catch (e) {}
     press(range);
-    draw();
+    glide();
   });
   state.zoomChart = (t0, t1) => {
-    if (t0 == null) { range = preset; press(preset); } else { range = { t0, t1 }; press(null); }
-    draw();
+    if (t0 == null) { range = preset; press(preset); } else {
+      // Never past the newest scan or before the first point.
+      const first = Math.min(...Object.values(hist).flatMap(e => [...(e.d || []).map(p => p[0] * 86400), ...(e.h || []).map(p => p[0] * 3600)]));
+      const now = Date.now() / 1000;
+      if (t1 > now) { t0 -= t1 - now; t1 = now; }
+      if (isFinite(first) && t0 < first) t0 = first;
+      range = { t0, t1 }; press(null);
+    }
+    glide();
   };
   state.redrawDetail = draw;  // used by the house toggles (handled in the document click listener)
   if (kept && typeof range === "string") press(range); else if (kept) press(null);
@@ -2355,24 +2382,28 @@ function drawLaunchChart(hist, id) {
   });
   const shown = series.filter(s => !state.launchHidden.has(s.key));
   const end = Math.min(180, Math.max(45, (today ?? 30) + 21));
-  const all = shown.flatMap(s => s.pts.filter(p => p.d <= end));
+  // Zoom: drag across days (or scroll) to look closer; double-click or Reset goes back. Kept per item.
+  if (state.launchZoom?.id !== id) state.launchZoom = { id, d0: 0, d1: end };
+  const d0 = state.launchZoom.d0, d1 = state.launchZoom.d1, zoomed = d0 > 0 || d1 < end;
+  const all = shown.flatMap(s => s.pts.filter(p => p.d >= d0 - 3 && p.d <= d1 + 3));
   if (!all.length) { el.innerHTML = `<p class="note">All lines are hidden. Click a name above to show it.</p>`; return; }
   const W = 800, H = 280, m = { l: 52, r: 120, t: 14, b: 30 };
   const lv = all.map(p => Math.log(p.v));
   let lo = Math.min(...lv, Math.log(100)), hi = Math.max(...lv, Math.log(100));
   const pad = (hi - lo) * 0.08 || 0.2; lo -= pad; hi += pad;
-  const x = d => m.l + d / end * (W - m.l - m.r);
+  const x = d => m.l + (d - d0) / (d1 - d0) * (W - m.l - m.r);
   const y = v => H - m.b - (Math.log(v) - lo) / (hi - lo) * (H - m.t - m.b);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Price compared with launch week, by days since launch"><g class="axis">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Price compared with launch week, by days since launch"><defs><clipPath id="lc-clip"><rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}"/></clipPath></defs><g class="axis">`;
   for (const t of LC_TICKS) if (Math.log(t) >= lo && Math.log(t) <= hi)
     svg += `<line class="gridline${t === 100 ? " base" : ""}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${t === 100 ? "launch" : (t / 100) + "×"}</text>`;
-  for (let d = 0; d <= end; d += end > 90 ? 30 : 15) svg += `<text x="${x(d)}" y="${H - 10}" text-anchor="middle">day ${d}</text>`;
+  const dStep = [1, 2, 5, 7, 15, 30].find(k => (d1 - d0) / k <= 7) || 30;
+  for (let d = Math.ceil(d0 / dStep) * dStep; d <= d1; d += dStep) svg += `<text x="${x(d)}" y="${H - 10}" text-anchor="middle">day ${d}</text>`;
   svg += `</g>`;
-  if (today != null && today <= end) svg += `<g class="event"><line x1="${x(today)}" x2="${x(today)}" y1="${m.t}" y2="${H - m.b}"/><text x="${x(today) + 4}" y="${H - m.b - 6}">Forever today · day ${today}</text></g>`;
+  if (today != null && today >= d0 && today <= d1) svg += `<g class="event"><line x1="${x(today)}" x2="${x(today)}" y1="${m.t}" y2="${H - m.b}"/><text x="${x(today) - 4}" y="${m.t + 10}" text-anchor="end">Forever today · day ${today}</text></g>`;
   const ends = [];
   for (const s of shown) {
     const pts = s.pts.filter(p => p.d <= end);
-    if (!pts.length) continue;
+    if (!pts.some(p => p.d >= d0 && p.d <= d1)) continue;
     const tip = p => `${s.name}, day ${p.d}: ${moneyText(p.price)} (${Math.round(p.v)}% of launch week)`;
     if (s.kind === "classic") {
       // A line through every Classic point; with a single point, a level line across the chart
@@ -2383,8 +2414,9 @@ function drawLaunchChart(hist, id) {
     } else {
       let d = "", prev = null;
       for (const p of pts) { d += `${prev && p.d - prev.d <= 3 ? "L" : "M"}${x(p.d).toFixed(1)},${y(p.v).toFixed(1)}`; prev = p; }
-      svg += `<path class="lc-line ${s.kind}" d="${d}" ${s.color ? `stroke="${s.color}"` : ""} ${s.dash ? `stroke-dasharray="${s.dash}"` : ""}><title>${esc(s.name)}</title></path>`;
-      svg += pts.map(p => `<circle class="lc-hit" cx="${x(p.d)}" cy="${y(p.v)}" r="5"><title>${esc(tip(p))}</title></circle>`).join("");
+      // Inline style, not a stroke attribute: the News charts' .lc-line rule would otherwise paint every house amber.
+      svg += `<path class="lc-line ${s.kind}" clip-path="url(#lc-clip)" d="${d}" style="${s.color ? `stroke:${s.color};` : ""}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ""}><title>${esc(s.name)}</title></path>`;
+      svg += pts.filter(p => p.d >= d0 && p.d <= d1).map(p => `<circle class="lc-hit" cx="${x(p.d)}" cy="${y(p.v)}" r="5" style="${s.color ? `--lc:${s.color}` : ""}"><title>${esc(tip(p))}</title></circle>`).join("");
     }
     const last = pts[pts.length - 1];
     if (s.kind === "classic") svg += `<text class="lc-end classic" x="${x(last.d) + 10}" y="${y(last.v) - 8}">${esc(s.short)} · day ${last.d}: ${Math.round(last.v)}% of Forever's first week</text>`;
@@ -2393,7 +2425,31 @@ function drawLaunchChart(hist, id) {
   ends.sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
   svg += ends.map(e => `<text class="lc-end ${e.kind}" x="${W - m.r + 6}" y="${e.y + 4}">${esc(e.name)}</text>`).join("");
-  el.innerHTML = svg + `</svg>`;
+  svg += `<rect class="zoom-band" x="0" y="${m.t}" width="0" height="${H - m.t - m.b}"/>`;
+  el.innerHTML = svg + `</svg>` + (zoomed ? `<button type="button" class="fk zoom-reset">Reset zoom</button>` : `<span class="zoom-hint dim" aria-hidden="true">drag or scroll to zoom</span>`);
+  const svgEl = el.querySelector("svg"), band = svgEl.querySelector(".zoom-band");
+  const dayAt = ev => { const b = svgEl.getBoundingClientRect(), px = Math.min(Math.max((ev.clientX - b.left) * W / b.width, m.l), W - m.r);
+    return { px, d: d0 + (px - m.l) / (W - m.l - m.r) * (d1 - d0) }; };
+  const setZoom = (a, b) => animateRange([state.launchZoom.d0, state.launchZoom.d1], [a, b], ([p, q]) => { state.launchZoom = { id, d0: p, d1: q }; drawLaunchChart(hist, id); });
+  let from = null;
+  svgEl.addEventListener("pointerdown", ev => { if (ev.button || ev.target.closest(".lc-hit")) return; from = dayAt(ev); svgEl.setPointerCapture(ev.pointerId); });
+  svgEl.addEventListener("pointermove", ev => { if (!from) return; const to = dayAt(ev); band.setAttribute("x", Math.min(from.px, to.px)); band.setAttribute("width", Math.abs(to.px - from.px)); });
+  svgEl.addEventListener("pointerup", ev => {
+    if (!from) return;
+    const to = dayAt(ev), a = Math.min(from.d, to.d), b = Math.max(from.d, to.d);
+    from = null; band.setAttribute("width", 0);
+    if (b - a >= 2) setZoom(a, b);
+  });
+  svgEl.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    const { d } = dayAt(ev), k = ev.deltaY > 0 ? 1.25 : 0.8;
+    let a = d - (d - d0) * k, b = d + (d1 - d) * k;
+    if (b - a < 3) return;
+    a = Math.max(0, a); b = Math.min(end, b);
+    setZoom(a, b);
+  }, { passive: false });
+  svgEl.addEventListener("dblclick", () => setZoom(0, end));
+  el.querySelector(".zoom-reset")?.addEventListener("click", () => setZoom(0, end));
   const late = series.filter(s => s.late);
   const fCount = series.filter(s => s.kind === "forever").length, rCount = series.filter(s => s.kind === "retail").length;
   const cs = series.find(s => s.kind === "classic");
@@ -2717,6 +2773,7 @@ function drawChart(hist, range) {
     : `<span class="zoom-hint dim" aria-hidden="true">drag to zoom</span>`;
   if (rsiNote) svg += `<p class="note rsi-note">${rsiNote}</p>`;
   el.innerHTML = svg;
+  state.chartView = { t0, t1 };
 
   // Crosshair + tooltip
   const svgEl = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = el.querySelector("#xh"), dots = el.querySelector("#xh-dots");
@@ -2808,6 +2865,14 @@ function drawChart(hist, range) {
   hit.addEventListener("pointerup", endDrag);
   hit.addEventListener("pointercancel", () => { dragFrom = null; band.setAttribute("width", 0); });
   hit.addEventListener("dblclick", () => { if (zoom) state.zoomChart?.(null); });
+  // Scroll over the chart to zoom in or out around the pointer.
+  hit.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    const tAt = tOf(svgX(ev)), k = ev.deltaY > 0 ? 1.25 : 0.8;
+    const a = tAt - (tAt - t0) * k, b = tAt + (t1 - tAt) * k;
+    if (b - a < 2 * 3600) return;
+    state.zoomChart?.(a, b);
+  }, { passive: false });
   el.querySelector(".zoom-reset")?.addEventListener("click", () => state.zoomChart?.(null));
 
   // Table view of the same points. Where a house has gear bids, its lowest buyout (ask), highest bid
@@ -2828,6 +2893,20 @@ function drawChart(hist, range) {
     return `<td class="num">${p ? money(p.mkt) : "–"}</td>${bidCells}<td class="num dim">${p ? p.qty.toLocaleString() : ""}</td>${panes.rsi ? `<td class="num dim">${rv != null ? Math.round(rv) : ""}</td>` : ""}`;
   }).join("")}</tr>`).join("");
   tableEl.innerHTML = `<table class="grid"><thead><tr><th>Time</th>${series.map(s => `<th class="num" title="${esc(MV_NOTE)}">${esc(s.house.name)} market</th><th class="num" title="Lowest buyout per unit (the ask): the cheapest single unit listed">Lowest</th>${hasBids.get(s.house.id) ? `<th class="num" title="Highest current bid per unit on a gear auction">Bid</th><th class="num" title="Lowest buyout minus highest bid, and that as a share of the buyout">Spread</th>` : ""}<th class="num">Qty</th>${panes.rsi ? `<th class="num">RSI</th>` : ""}`).join("")}</tr></thead><tbody>${rowsByT}</tbody></table>`;
+}
+// Moves a chart from one range [a, b] to another over ~240 ms with an ease-out, calling draw([a, b]) each frame.
+// People who ask for less motion get the end state at once.
+function animateRange(from, to, draw) {
+  cancelAnimationFrame(animateRange.raf);
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || !from || from.some(v => !isFinite(v))) { draw(to); return; }
+  const t0 = performance.now(), dur = 240, ease = k => 1 - Math.pow(1 - k, 3);
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur), e = ease(k);
+    draw(from.map((v, i) => v + (to[i] - v) * e));
+    if (k < 1) animateRange.raf = requestAnimationFrame(step);
+  };
+  animateRange.raf = requestAnimationFrame(step);
 }
 function niceStep(v) {
   const p = Math.pow(10, Math.floor(Math.log10(v)));
@@ -3188,8 +3267,9 @@ function renderMarket() {
   const byDay = {};
   for (const id of ids) for (const [d, hrs, units, value] of m.days[id] || []) {
     if (!hrs) continue;
-    const x = byDay[d] ||= { d, value: 0, units: 0, hrs: 0, n: 0 };
+    const x = byDay[d] ||= { d, value: 0, units: 0, hrs: 0, n: 0, per: {} };
     x.value += value * 24 / hrs; x.units += units * 24 / hrs; x.hrs += hrs; x.n += 1;
+    x.per[id] = (x.per[id] || 0) + value * 24 / hrs;
   }
   const today = Math.floor(Date.now() / 86400000);
   const days = Object.values(byDay).filter(x => x.d > today - 14).sort((a, b) => a.d - b.d);
@@ -3203,7 +3283,16 @@ function renderMarket() {
   const bars = days.map(x => {
     const i = n - 1 - (today - x.d), bh = Math.max(2, x.value / max * (h - 4));
     const partial = x.d === today;
-    return `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${(h - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" class="${partial ? "bar partial" : "bar"}"><title>${dayName(x.d)}: about ${Math.round(x.value / 10000).toLocaleString()}g, ${Math.round(x.units).toLocaleString()} units${partial ? " (today, projected from hours so far)" : ""}</title></rect>`;
+    // Stacked by house, each in its own colour, so "All shown" says which house the gold moved in.
+    const tip = `${dayName(x.d)}: about ${Math.round(x.value / 10000).toLocaleString()}g, ${Math.round(x.units).toLocaleString()} units${partial ? " (today, projected from hours so far)" : ""}` +
+      (ids.length > 1 ? "\n" + ids.filter(id => x.per[id]).map(id => `${state.allHouses.find(hh => String(hh.id) === String(id))?.name || id}: ${Math.round(x.per[id] / 10000).toLocaleString()}g`).join("\n") : "");
+    let yTop = h;
+    const segs = ids.filter(id => x.per[id] > 0).map(id => {
+      const hh = state.allHouses.find(q => String(q.id) === String(id)), sh = x.per[id] / x.value * bh;
+      yTop -= sh;
+      return `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${yTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, sh - (yTop + sh < h ? 1 : 0)).toFixed(1)}" style="fill:${HOUSE_STYLE[hh?.name]?.color || "var(--amber)"}"/>`;
+    }).join("");
+    return `<g class="${partial ? "bar partial" : "bar"}"><title>${esc(tip)}</title>${segs}</g>`;
   }).join("");
   const top = ids.length === 1 && !m.seed?.[ids[0]] ? (m.top?.[ids[0]] || []) : null;
   const name = id => state.items[id]?.[0] || `Item ${id}`;
