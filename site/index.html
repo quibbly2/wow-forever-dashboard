@@ -26,6 +26,12 @@
     </form>
     <div class="houses" id="status">Loading…</div>
     <div class="last-snap" id="last-snap" role="status" hidden></div>
+    <div class="side-pick" id="side-pick" role="group" aria-label="Your side" title="Pick your faction: you see your own house and Blackwater, where cross-faction trades happen">
+      <span class="dim">Your side</span>
+      <button type="button" data-side="horde" aria-pressed="false"><i class="sd h"></i>Horde</button>
+      <button type="button" data-side="alliance" aria-pressed="false"><i class="sd a"></i>Alliance</button>
+      <button type="button" data-side="all" aria-pressed="false">All</button>
+    </div>
     <button type="button" class="sync-btn" id="sync-btn" data-state="off"><span class="sy-dot" aria-hidden="true"></span><span class="sy-label">Sync</span></button>
   </header>
   <div class="live-banner" id="live-banner" hidden></div>
@@ -365,6 +371,7 @@
     <div class="detail-bar">
       <span class="brand">WF·AH</span>
       <span class="dim">ITEM DETAIL</span>
+      <button type="button" class="fk share-btn" id="share-link" title="Copy a link to this item to share it">Copy link</button>
       <form method="dialog"><button class="fk" aria-label="Close"><b>ESC</b>Back</button></form>
     </div>
     <div class="detail-body" id="detail-body"><h2 id="detail-title" hidden>Item detail</h2></div>

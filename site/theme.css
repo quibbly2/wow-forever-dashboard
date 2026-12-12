@@ -251,3 +251,34 @@ html { scroll-behavior: smooth; }
 .mkt-bars .bar rect { transition: opacity .15s ease; }
 .mkt-bars .bar.partial rect { opacity: .45; }
 .mkt-bars .bar:hover rect { opacity: .8; }
+
+/* ---------- your side ---------- */
+.side-pick { display: flex; align-items: center; gap: 4px; align-self: center; background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px; padding: 3px; font-size: 12.5px; }
+.side-pick .dim { padding: 0 6px 0 8px; }
+.side-pick button { background: transparent; border: 0; color: var(--text-secondary); border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background-color .15s ease, color .15s ease; }
+.side-pick button:hover { color: var(--text-primary); }
+.side-pick button[aria-pressed="true"] { background: var(--raised); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--line); }
+.side-pick .sd { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.side-pick .sd.h { background: var(--horde); } .side-pick .sd.a { background: var(--alliance); }
+.detail-bar .share-btn { margin-left: auto; min-height: 30px; font-size: 12px; }
+.detail-bar .share-btn + form { margin-left: 0; }
+
+/* ---------- confidence labels ---------- */
+.conf-tag { display: inline-block; font-family: Inter, system-ui, sans-serif; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; margin-left: 4px; cursor: help; vertical-align: 1px; white-space: nowrap; }
+.conf-tag.high { color: var(--good); background: rgba(74, 222, 128, .12); }
+.conf-tag.med { color: #fbbf24; background: rgba(251, 191, 36, .12); }
+.conf-tag.low { color: var(--bad); background: rgba(248, 113, 113, .12); }
+
+/* ---------- selling this ---------- */
+.sell-help { margin: 14px 0; }
+.sell-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0; }
+.sell-row { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px 14px; padding: 12px 16px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.sell-row.best { background: rgba(74, 222, 128, .05); }
+.sell-h { grid-column: 1 / -1; font-weight: 600; display: flex; align-items: center; gap: 2px; }
+.sell-cap { font-size: 11.5px; }
+.sell-v { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 16px; font-weight: 600; }
+.sell-speed { font-size: 13px; }
+.sell-speed.fast { color: var(--good); } .sell-speed.steady { color: var(--text-primary); } .sell-speed.slow { color: #fbbf24; }
+.sell-why { grid-column: 1 / -1; margin: 2px 0 0; font-size: 12px; line-height: 1.45; }
+.sell-row { grid-template-columns: auto auto 1fr; }
+.sell-v { white-space: nowrap; font-size: 15px; }

@@ -19,6 +19,26 @@ const state = {
   chartPanes: { bids: true, low: true, ...JSON.parse(localStorage.getItem("chartPanes") || '{"volume":true,"rsi":false}') },
   profs: new Set(JSON.parse(localStorage.getItem("profs") || "[]")), craft: null,
 };
+// ---------- shareable links ----------
+// The address keeps the open tab, item and houses (?tab=flips&item=13510&houses=114,117), so a link
+// pasted in guild chat opens the same view. Updated in place, so Back still leaves the site.
+const URL_IN = new URLSearchParams(location.search);
+if (URL_IN.get("houses")) state.houseSel = URL_IN.get("houses").split(",").map(Number).filter(Boolean);
+function urlSync() {
+  const q = new URLSearchParams();
+  if (state.view && state.view !== "news") q.set("tab", state.view);
+  if (document.getElementById("detail")?.open && state.detailId != null) q.set("item", state.detailId);
+  if (state.houseSel?.length) q.set("houses", state.houseSel.join(","));
+  const s = q.toString();
+  try { history.replaceState(null, "", location.pathname + (s ? "?" + s : "") + location.hash); } catch (e) {}
+}
+// After the first load: open the tab and item the link names.
+function urlApply() {
+  const tab = URL_IN.get("tab"), item = URL_IN.get("item");
+  const btn = tab && [...document.querySelectorAll('.tabs [role="tab"]')].find(b => b.dataset.view === tab);
+  if (btn) showView(btn);
+  if (item) openDetail(item.includes(":") ? item : +item);
+}
 
 async function getJSON(path) {
   const r = await fetch(path, { cache: "no-cache" });
@@ -114,6 +134,7 @@ async function load() {
   initFilters(); renderTicker(); renderPrices(); renderGaps(); renderWatch(); renderMovers(); renderInvest(); renderMarket(); renderTrades();
   loadLate();
   state.loaded = true;
+  urlApply();
   // Price alerts wait for the variants, so an alert on a suffix item isn't checked against a missing row.
   loadVariants().finally(alCheck);
   live.start();
@@ -941,13 +962,35 @@ function renderHouseFilters() {
     `<label title="${esc(houseTitle(h))}"><input type="checkbox" data-house-pick="${h.id}"${on.has(h.id) ? " checked" : ""}${on.has(h.id) && on.size === 1 ? " disabled" : ""}> ${swatch(h)}${esc(FACTION[h.name] || h.name)} <span class="dim">#${h.id}</span></label>`).join("") +
     `<button type="button" class="fk" data-house-all${on.size === state.allHouses.length ? " disabled" : ""}>All houses</button>
     <p class="dim">Every tab and side panel follows this. Item windows keep their own line toggles.</p>`;
+  renderSidePick();
 }
+// ---------- your side ----------
+// Horde players trade in the Horde house and Blackwater; Alliance players in Alliance and Blackwater.
+function sideIds(side) {
+  const want = side === "all" ? null : [side === "horde" ? "Horde" : "Alliance", "Blackwater"];
+  return state.allHouses.filter(h => !want || want.includes(h.name)).map(h => h.id);
+}
+function renderSidePick() {
+  const el = document.getElementById("side-pick");
+  if (!el || !state.allHouses.length) return;
+  const on = state.houses.map(h => h.id).sort().join();
+  el.querySelectorAll("[data-side]").forEach(b => b.setAttribute("aria-pressed", sideIds(b.dataset.side).sort().join() === on));
+}
+document.getElementById("side-pick")?.addEventListener("click", e => {
+  const b = e.target.closest("[data-side]");
+  if (!b || !state.allHouses.length) return;
+  try { localStorage.setItem("side", b.dataset.side); } catch (err) {}
+  setHouses(sideIds(b.dataset.side));
+});
 function setHouses(ids) {
   state.houseSel = ids.length === state.allHouses.length ? null : ids;
   if (state.houseSel) localStorage.setItem("houses", JSON.stringify(state.houseSel)); else localStorage.removeItem("houses");
   localStorage.removeItem("tabHouses");
   applyMarket(); rerenderAll();
   if (state.view === "flips") renderSpreads();
+  if (state.view === "live") typeof renderLive === "function" && renderLive();
+  if (state.view === "raid") typeof renderRaid === "function" && renderRaid();
+  urlSync();
 }
 // After a market change: rebuild every house picker (they list only the chosen houses) and redraw.
 function rerenderAll() {
@@ -1667,7 +1710,24 @@ function liqCells(g) {
   return `<td class="num"${tt}>${g.soldDay == null ? `<span class="dim">–</span>` : num1(g.soldDay)}</td>
     <td class="num">${g.through == null ? `<span class="dim">–</span>` : Math.round(g.through * 100) + "%"}</td>`;
 }
-const illiquidTag = g => g.illiquid ? ` <span class="call bad" title="${esc(illiquidWhy(g))}">Illiquid</span>` : "";
+// Confidence in a flip or gap, from how fast the item sells where you'd sell it:
+// High = sells plenty with most listings bought; Medium = sells, but slower or with more expiring; Low = illiquid.
+function confOf(g) {
+  if (g.illiquid) {
+    const some = g.soldDay != null && g.soldDay >= 10 && (g.through ?? 0) >= 0.3;
+    return some ? "med" : "low";
+  }
+  return (g.through ?? 0) >= 0.6 && (g.margin ?? 0) >= 0.1 ? "high" : "med";
+}
+const CONF_NAME = { high: "High", med: "Medium", low: "Low" };
+function confWhy(g, c) {
+  const sold = g.soldDay == null ? null : num1(g.soldDay).replace(/<[^>]+>/g, "");
+  const st = g.through == null ? "unknown" : Math.round(g.through * 100) + "%";
+  if (c === "high") return `High confidence: sells ${sold} a day in ${g.s.name}, ${st} of listings bought, ${Math.round((g.margin ?? 0) * 100)}% margin.`;
+  if (c === "med") return `Medium confidence: it sells${sold ? ` (${sold} a day, ${st} bought)` : ""}, but slower or with more listings expiring, so expect to relist. ${g.illiquid ? illiquidWhy(g) : ""}`;
+  return `Low confidence: ${illiquidWhy(g)}`;
+}
+const illiquidTag = g => { const c = confOf(g); return ` <span class="conf-tag ${c}" title="${esc(confWhy(g, c))}">${CONF_NAME[c]}</span>`; };
 function illiquidWhy(g) {
   const L = state.liq;
   if (g.liqSrc === "few") return `Too few sales yet in ${g.s.name}. ${FEW_TIP(g.fewN)}`;
@@ -2053,7 +2113,7 @@ function renderSpreads() {
     <tr data-id="${g.r.id}"${g.illiquid ? ` class="illiquid"` : ""}><td>${itemCell(g.r)}</td>
       <td>${swatch(g.s)}${esc(g.s.name)}</td><td>${spreadKind(g)}</td>
       <td class="num">${money(g.buy)}</td><td class="num" title="${esc(`${moneyText(g.net)} after the ${Math.round(g.s.cut * 100)}% cut`)}">${money(g.sell)}</td>
-      <td class="num ${g.perDay > 0 ? "good" : "dim"}" title="${esc(g.dep != null ? `${moneyText(g.profit)} × ${num1(g.unitsDay).replace(/<[^>]+>/g, "")} a day` : `${moneyText(g.profit)} × ${num1(g.unitsDay).replace(/<[^>]+>/g, "")} a day × ${g.through == null ? "?" : Math.round(g.through * 100) + "%"} sell-through (no vendor price yet, so no deposits)`)}">${g.perDay > 0 ? money(Math.round(g.perDay)) : "–"}${g.illiquid ? ` <span class="call bad" title="${esc(spreadWhy(g))}">${g.loses ? "Deposits" : g.spiking ? "Spiking" : "Illiquid"}</span>` : ""}</td>
+      <td class="num ${g.perDay > 0 ? "good" : "dim"}" title="${esc(g.dep != null ? `${moneyText(g.profit)} × ${num1(g.unitsDay).replace(/<[^>]+>/g, "")} a day` : `${moneyText(g.profit)} × ${num1(g.unitsDay).replace(/<[^>]+>/g, "")} a day × ${g.through == null ? "?" : Math.round(g.through * 100) + "%"} sell-through (no vendor price yet, so no deposits)`)}">${g.perDay > 0 ? money(Math.round(g.perDay)) : "–"}${g.illiquid ? ` <span class="conf-tag low" title="${esc(spreadWhy(g))}">${g.loses ? "Deposits" : g.spiking ? "Spiking" : "Low"}</span>` : ` <span class="conf-tag ${(g.through ?? 0) >= 0.6 ? "high" : "med"}" title="${esc(`${(g.through ?? 0) >= 0.6 ? "High" : "Medium"} confidence: ${g.through == null ? "sell-through unknown" : Math.round(g.through * 100) + "% of listings bought"} in ${g.s.name}.`)}">${(g.through ?? 0) >= 0.6 ? "High" : "Medium"}</span>`}</td>
       <td class="num" title="${esc(`${moneyText(g.gross)} before deposits`)}">${money(g.profit)}</td><td class="num">${Math.round(g.margin * 100)}%</td>${liqCells(g)}
       <td class="num" title="${esc(g.relists == null ? "Needs sell-through" : `Sold by the 3rd listing ${Math.round((1 - Math.pow(1 - Math.min(Math.max(g.through, 0.01), 1), 3)) * 100)}% of the time`)}">${g.relists == null ? `<span class="dim">–</span>` : g.relists.toFixed(1)}</td>
       <td class="num" title="${esc(g.vendor == null ? "No vendor price yet" : `Vendor price ${moneyText(g.vendor)}; ${Math.round(depositRate(g.s) * 100)}% of it per 24-hour listing in ${g.s.name}`)}">${g.dep == null ? `<span class="dim">–</span>` : g.dep ? money(g.dep) : "0"}</td>
@@ -2131,6 +2191,7 @@ async function openDetail(id, { keep = false } = {}) {
       : r.combined ? `<p class="note variant-back">Every suffix combined. Prices, search and the side panels list each suffix on its own; pick one below.</p>` : ""}
     <div class="item-tip" id="item-tip" aria-label="In-game tooltip"></div>
     <div class="stat-row">${stats}</div>
+    ${r.combined ? "" : sellHelp(r, id)}
     ${investNote(id)}
     <div class="detail-grid">
       <section class="panel">
@@ -2143,7 +2204,7 @@ async function openDetail(id, { keep = false } = {}) {
         <div class="chart-controls pane-controls">
           <div class="legend" role="group" aria-label="Extra panes">
             <button class="toggle" data-pane="volume" aria-pressed="${!!state.chartPanes.volume}" title="Bars under the price lines: units listed at each scan, stacked by house"><i class="vol-key"></i>Volume</button>
-<button class="toggle" data-pane="low" aria-pressed="${!!state.chartPanes.low}" title="Solid lines: the cheapest single unit listed in each house at each scan. Dashed lines are market value, which blends recent sale prices with the cheapest 15% of listings."><i class="low-key"></i>Lowest buyout</button>
+<button class="toggle" data-pane="low" aria-pressed="${!!state.chartPanes.low}" title="Dashed lines: the cheapest single unit listed in each house at each scan. Solid lines are market value, which blends recent sale prices with the cheapest 15% of listings."><i class="low-key"></i>Lowest buyout</button>
             <button class="toggle" data-pane="bids" aria-pressed="${!!state.chartPanes.bids}" title="Dotted lines with dots: the highest current bid on this item's auctions in each house, each hourly scan. A bid is on one seller's auction (gear only); there are no buy orders."><i class="bid-key"></i>Bids</button>
             <button class="toggle" data-pane="rsi" aria-pressed="${!!state.chartPanes.rsi}" title="Relative Strength Index, 14 points: average gains vs average losses in market value, 0 to 100. Above 70 the price has risen fast (overbought), below 30 it has fallen fast (oversold)"><i class="rsi-key"></i>RSI 14</button>
           </div>
@@ -2190,6 +2251,7 @@ async function openDetail(id, { keep = false } = {}) {
         <div id="vheat"><p class="note">Loading…</p></div>
       </section>`;
   if (!dlg.open) dlg.showModal();  // switching from a base item to one of its suffixes reuses the open window
+  urlSync();
   body.scrollTop = 0; dlg.scrollTop = kept ? kept.top : 0;
   renderTooltip(id, wiki);
   renderPatchPanel(id);
@@ -2468,6 +2530,40 @@ function launchPanel(id) {
     <div class="chart-controls"><div class="legend" id="launch-legend" role="group" aria-label="Show lines"></div></div>
     <div class="chart-wrap" id="launch-chart"><p class="note">Loading…</p></div>
     <p class="note" id="launch-foot"></p></section>`;
+}
+// ---------- selling it ----------
+// For each house shown: the price to list at (1 copper under the cheapest listing, or near market value
+// when someone is dumping far below it), what you keep after the cut, how fast it sells there, and whether
+// a vendor pays more. The best house is marked.
+function sellHelp(r, id) {
+  const vendor = state.vendor?.[String(baseOf(id))];
+  const rows = state.houses.map(h => {
+    const p = r.per[h.idx];
+    if (!p) return null;
+    const low = p[0], mv = p[1];
+    const dumped = mv && low < mv * 0.8;
+    const list = dumped ? Math.max(1, Math.round(mv * 0.97)) : Math.max(1, low - 1);
+    const net = Math.floor(list * (1 - h.cut));
+    const c = liqOf(r, h), sold = c?.[0] ?? null, through = c?.[1] ?? null;
+    const speed = sold == null ? "unknown" : sold >= 20 && (through ?? 0) >= 0.5 ? "fast" : sold >= 2 ? "steady" : "slow";
+    const dep = vendor != null ? Math.round(vendor * depositRate(h)) : null;
+    return { h, list, net, dumped, sold, through, speed, dep, low, mv };
+  }).filter(Boolean);
+  if (!rows.length) return "";
+  const best = rows.slice().sort((a, b) => (b.speed !== "slow") - (a.speed !== "slow") || b.net - a.net)[0];
+  const vendorWins = vendor != null && vendor >= best.net;
+  const speedText = { fast: "Sells fast", steady: "Sells steadily", slow: "Slow: may take days", unknown: "No sales data yet" };
+  return `<section class="panel sell-help">
+    <h3 class="panel-head">Selling this <span>${vendorWins ? "a vendor pays more than the auction house" : `best: ${esc(best.h.name)}`}</span></h3>
+    <div class="sell-rows">${rows.map(x => `<div class="sell-row${x === best && !vendorWins ? " best" : ""}">
+      <div class="sell-h">${swatch(x.h)}${esc(x.h.name)}${x === best && !vendorWins ? ` <span class="conf-tag high">Best</span>` : ""}</div>
+      <div><div class="dim sell-cap">List at</div><div class="sell-v">${money(x.list)}</div></div>
+      <div><div class="dim sell-cap">You keep</div><div class="sell-v">${money(x.net)}</div></div>
+      <div><div class="dim sell-cap">Speed</div><div class="sell-speed ${x.speed}">${speedText[x.speed]}${x.sold != null ? ` <span class="dim">· ${num1(x.sold)}/day</span>` : ""}</div></div>
+      <p class="sell-why dim">${x.dumped ? `Someone is listing at ${moneyText(x.low)}, far under the usual ${moneyText(x.mv)}: list near market value and let theirs sell first.` : `1 copper under the cheapest listing (${moneyText(x.low)}).`} After the ${Math.round(x.h.cut * 100)}% cut${x.dep != null ? `; a listing that doesn't sell loses about ${moneyText(x.dep)} in deposit` : ""}.</p>
+    </div>`).join("")}</div>
+    ${vendor != null ? `<p class="note">Vendor price: ${money(vendor)}. ${vendorWins ? "That's more than you'd keep on the auction house: sell it to a vendor." : "The auction house pays more."}</p>` : ""}
+  </section>`;
 }
 function investNote(id) {
   const it = state.invest?.items?.[id];
@@ -3396,6 +3492,13 @@ async function renderCraft() {
 
 // ---------- wiring ----------
 // Item window: a click outside it (on the dimmed backdrop) closes it, like Esc and Back.
+document.getElementById("detail").addEventListener("close", urlSync);
+document.getElementById("share-link")?.addEventListener("click", async e => {
+  const b = e.currentTarget, was = b.textContent;
+  try { await navigator.clipboard.writeText(location.href); b.textContent = "Link copied"; }
+  catch { b.textContent = "Copy the address bar"; }
+  setTimeout(() => { b.textContent = was; }, 1800);
+});
 document.getElementById("detail").addEventListener("click", e => {
   const d = e.currentTarget, r = d.getBoundingClientRect();
   if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
@@ -3434,6 +3537,9 @@ function showView(btn) {
   if (btn.dataset.view === "sectors") renderSectors();
   if (btn.dataset.view === "trades") renderTrades();
   if (btn.dataset.view === "news") renderNews();
+  if (btn.dataset.view === "live") typeof renderLive === "function" && renderLive();
+  if (btn.dataset.view === "raid") typeof renderRaid === "function" && renderRaid();
+  urlSync();
 }
 tabButtons.forEach(b => b.onclick = () => showView(b));
 // Tabs work like tabs for keyboards and screen readers: Tab reaches the selected one, the arrow keys
