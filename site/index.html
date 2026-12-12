@@ -47,6 +47,8 @@
     <button class="fk" role="tab" id="tab-invest" aria-controls="view-invest" data-view="invest" aria-selected="false"><b>F6</b>Invest</button>
     <button class="fk" role="tab" id="tab-sectors" aria-controls="view-sectors" data-view="sectors" aria-selected="false"><b>F7</b>Sectors</button>
     <button class="fk" role="tab" id="tab-trades" aria-controls="view-trades" data-view="trades" aria-selected="false"><b>F8</b>Trades</button>
+    <button class="fk" role="tab" id="tab-live" aria-controls="view-live" data-view="live" aria-selected="false"><b>F9</b>Live</button>
+    <button class="fk" role="tab" id="tab-raid" aria-controls="view-raid" data-view="raid" aria-selected="false"><b>F10</b>Raid night</button>
     <span class="spacer"></span>
     <label class="realm" title="Region and ruleset the prices come from">Market <select id="realm"><option>US · Normal</option></select></label>
     <details class="house-pick" id="house-pick"><summary title="Auction houses shown on every tab">Houses <b id="house-sum">All</b></summary><div class="house-menu" id="house-menu" role="group" aria-label="Houses shown"></div></details>
@@ -299,6 +301,14 @@
           <p class="note">Risers and fallers: 100+ sold a day, 30+ listed at both times, worth 10s+. Lowest-buyout swings: the same items, 15%+ moves. Supply shifts: units listed up or down 25% and 20+ units, ranked by the gold value of the change. Stories are ranked by the size of the move times how much the market matters: gold traded a day (units sold a day × market value), counted by its square root, so a busy 15,000g-a-day herb's 25% move outranks a 100% jump in an item that trades 50g a day. Only sales-driven moves make a story: over the window's scanned hours, 5+ units sold, at least a quarter of the item's usual pace, and when listings shrank, sales made up at least half the units that left. A price jump from cheap listings expiring or being pulled, with nobody buying, is left out. Dips: the F3 rule (25%+ under the 7-day median low, 50+ listed) plus 50+ sold a day, 50%+ sell-through and a usual price of 10s+; new means it wasn't a dip when the window opened. Hotfixes: Blizzard notes from the last 3 days that name items (Patch notes section), with how those items moved in the window. Not financial advice.</p>
         </details>
       </section>
+      <section id="view-live" class="view panel" role="tabpanel" aria-labelledby="tab-live" hidden>
+        <h2 class="panel-head">Live · market map <span>the three auction houses and the routes between them</span></h2>
+        <div id="live-body"><p class="note">Loading…</p></div>
+      </section>
+      <section id="view-raid" class="view panel" role="tabpanel" aria-labelledby="tab-raid" hidden>
+        <h2 class="panel-head">Raid night · shopping list <span>what your consumables cost, and where they're cheapest</span></h2>
+        <div id="raid-body"><p class="note">Loading…</p></div>
+      </section>
       <section id="view-trades" class="view panel" role="tabpanel" aria-labelledby="tab-trades" hidden>
         <h2 class="panel-head">Trades · profit tracker <span id="trades-asof"></span></h2>
         <div class="tr-strip" id="tr-strip"></div>
@@ -461,6 +471,7 @@
     <div class="mbar-more" id="mbar-more" hidden>
       <button type="button" data-mview="gaps">Faction gaps</button><button type="button" data-mview="craft">Crafting</button>
       <button type="button" data-mview="invest">Invest</button><button type="button" data-mview="sectors">Sectors</button>
+      <button type="button" data-mview="live">Live map</button><button type="button" data-mview="raid">Raid night</button>
     </div>
     <button type="button" data-mview="news" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H5a1 1 0 0 1-1-1zM17 9h3v9a1 1 0 0 1-1 1h-2M7 8h7M7 12h7M7 16h4"/></svg>News</button>
     <button type="button" data-mview="prices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20V8"/></svg>Prices</button>
@@ -477,6 +488,8 @@
   <script src="alerts.js?v=dev"></script>
   <script src="app.js?v=dev"></script>
   <script src="export.js?v=dev"></script>
+  <script src="live.js?v=dev"></script>
+  <script src="raid.js?v=dev"></script>
   <script src="admin.js?v=dev"></script>
 </body>
 </html>

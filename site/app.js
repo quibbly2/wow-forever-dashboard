@@ -911,6 +911,8 @@ const live = {
     renderPrices(); renderTicker(); renderGaps(); renderWatch(); renderMovers(); renderInvest(); renderMarket(); renderTrades();
     if (state.view === "flips") renderSpreads();
     if (state.view === "sectors") renderSectors();
+    if (state.view === "live" && typeof renderLive === "function") renderLive();
+    if (state.view === "raid" && typeof renderRaid === "function") renderRaid();
     if (state.craft && !state.craft.missing) { state.craft = null; renderCraft(); }
     if (late) loadLate();
     for (const [el, top, left] of scrolls) if (el.isConnected) { el.scrollTop = top; el.scrollLeft = left; }
@@ -931,6 +933,7 @@ function liveAnnounce({ changes, up, down, newSnapshot }) {
   const when = ts.length ? new Date(Math.max(...ts) * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   const msg = `New prices${when ? ` from the ${when} snapshot` : ""}: ${up.toLocaleString()} up, ${down.toLocaleString()} down.`;
   if (sr) sr.textContent = msg;
+  if (typeof livePulse === "function") livePulse();
   const bar = document.getElementById("live-banner");
   bar.innerHTML = `<span class="live-dot" data-state="live" aria-hidden="true"></span><b>NEW SNAPSHOT${when ? ` ${esc(when.toUpperCase())}` : ""}</b>
     <span>${(up + down).toLocaleString()} prices moved</span><span class="chg up">▲${up.toLocaleString()}</span><span class="chg down">▼${down.toLocaleString()}</span>
@@ -3524,7 +3527,7 @@ function showView(btn) {
   if (btn.dataset.view !== state.view) statsPage(btn);
   tabButtons.forEach(x => { x.setAttribute("aria-selected", x === btn); x.tabIndex = x === btn ? 0 : -1; });
   document.querySelectorAll("#mbar [data-mview]").forEach(x => x.setAttribute("aria-current", x.dataset.mview === btn.dataset.view ||
-    (x.dataset.mview === "more" && ["gaps", "craft", "invest", "sectors"].includes(btn.dataset.view)) ? "page" : "false"));
+    (x.dataset.mview === "more" && ["gaps", "craft", "invest", "sectors", "live", "raid"].includes(btn.dataset.view)) ? "page" : "false"));
   const more = document.getElementById("mbar-more");
   if (more) more.hidden = true;
   state.view = btn.dataset.view;
@@ -3575,7 +3578,7 @@ document.addEventListener("keydown", e => {
     && !document.getElementById("port-side").hidden) {
     e.preventDefault(); document.getElementById("port-toggle").click(); return;
   }
-  const view = { F1: "news", F2: "prices", F3: "flips", F4: "gaps", F5: "craft", F6: "invest", F7: "sectors", F8: "trades" }[e.key];
+  const view = { F1: "news", F2: "prices", F3: "flips", F4: "gaps", F5: "craft", F6: "invest", F7: "sectors", F8: "trades", F9: "live", F10: "raid" }[e.key];
   const tab = view && [...tabButtons].find(b => b.dataset.view === view);
   if (tab && !document.getElementById("detail").open) { e.preventDefault(); showView(tab); return; }
   if (e.key === "/" && !typing && !document.getElementById("detail").open) {
