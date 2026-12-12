@@ -197,3 +197,13 @@ details.table-view summary { color: var(--text-secondary); }
 .sec-map { background: var(--surface-2); }
 .mbar-more { background: var(--surface-1); }
 .al-bell.ring { border-radius: 6px; }
+
+/* ---------- item chart: price scale on the right, value tags, crosshair labels ---------- */
+.chart-wrap .price-tag text { fill: #0b0e14; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; font-weight: 600; }
+.chart-wrap .last-line { stroke-width: 1; stroke-dasharray: 2 3; opacity: .45; pointer-events: none; }
+.chart-wrap .axis-tag { pointer-events: none; }
+.chart-wrap .axis-tag rect { fill: #2a3244; }
+.chart-wrap .axis-tag text { fill: var(--text-primary); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; }
+.chart-wrap .zoom-hint { left: 20px; }
+.chart-wrap .event line { stroke: rgba(245, 165, 36, .55); }
+.chart-wrap .event text { fill: var(--amber); }

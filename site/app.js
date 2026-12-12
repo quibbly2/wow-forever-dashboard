@@ -2130,7 +2130,7 @@ async function openDetail(id, { keep = false } = {}) {
           <div class="legend" role="group" aria-label="Show houses">${state.houses.map(h => `<button class="toggle" data-series="${h.id}" aria-pressed="${!state.chartHidden.has(String(h.id))}" title="${esc(houseTitle(h))}"><i style="border-color:${HOUSE_STYLE[h.name]?.color}"></i>${esc(h.name)}</button>`).join("")}${classicRef(id).length ? `<button class="toggle" data-series="classic" aria-pressed="${!state.chartHidden.has("classic")}"><i class="classic-key"></i>Classic</button>` : ""}</div>
           <div class="seg" role="group" aria-label="Range">${["1d", "7d", "14d", "All"].map((k, i) => `<button class="fk" data-range="${k}" aria-pressed="${k === chartRangePref()}">${k}</button>`).join("")}</div>
         </div>
-        <div class="line-key" aria-label="Line key"><span><svg width="26" height="6" aria-hidden="true"><line x1="0" y1="3" x2="26" y2="3" stroke-width="2" stroke-dasharray="7 5"/></svg>Market value</span><span><svg width="26" height="6" aria-hidden="true"><line x1="0" y1="3" x2="26" y2="3" stroke-width="1.75"/></svg>Lowest buyout</span><span><svg width="26" height="6" aria-hidden="true"><line x1="0" y1="3" x2="26" y2="3" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round"/></svg>Highest bid</span><span class="dim">Colour = house</span></div>
+        <div class="line-key" aria-label="Line key"><span><svg width="26" height="6" aria-hidden="true"><line x1="0" y1="3" x2="26" y2="3" stroke-width="2.25"/></svg>Market value</span><span><svg width="26" height="6" aria-hidden="true"><line x1="0" y1="3" x2="26" y2="3" stroke-width="1.25" stroke-dasharray="4 3"/></svg>Lowest buyout</span><span><svg width="26" height="6" aria-hidden="true"><line x1="0" y1="3" x2="26" y2="3" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round"/></svg>Highest bid</span><span class="dim">Colour = house</span></div>
         <div class="chart-controls pane-controls">
           <div class="legend" role="group" aria-label="Extra panes">
             <button class="toggle" data-pane="volume" aria-pressed="${!!state.chartPanes.volume}" title="Bars under the price lines: units listed at each scan, stacked by house"><i class="vol-key"></i>Volume</button>
@@ -2526,7 +2526,7 @@ function drawChart(hist, range) {
     return;
   }
   const panes = state.chartPanes;
-  const W = 800, m = { l: 70, r: 84, t: 12, b: 28 };
+  const W = 800, m = { l: 14, r: 82, t: 12, b: 28 };
   // Panes stack under the price lines and share its time axis; each has its own y scale.
   const pB = m.t + (panes.volume || panes.rsi ? 220 : 240);           // price pane bottom
   const vT = pB + 16, vB = panes.volume ? vT + 64 : pB;               // volume pane
@@ -2557,10 +2557,10 @@ function drawChart(hist, range) {
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Market value over time by auction house">`;
   svg += `<defs><clipPath id="plot-clip"><rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}"/></clipPath></defs>`;
   svg += `<g class="axis">` + yTicks.map(v => `<line class="gridline" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/>
-    <text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${moneyShort(v)}</text>`).join("");
+    <text x="${W - m.r + 8}" y="${y(v) + 4}">${moneyShort(v)}</text>`).join("");
   for (let i = 0; i <= xTicks; i++) {
     const t = t0 + (t1 - t0) * i / xTicks;
-    svg += `<text x="${x(t)}" y="${H - 8}" text-anchor="middle">${fmtTime(t, t1 - t0)}</text>`;
+    svg += `<text x="${x(t)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === xTicks ? "end" : "middle"}">${fmtTime(t, t1 - t0)}</text>`;
   }
   svg += `</g>`;
   // Content dates (launch, raid openings) from invest.json, as dashed markers.
@@ -2592,11 +2592,19 @@ function drawChart(hist, range) {
       d += `${prev && joined(prev, p) ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.mkt).toFixed(1)}`;
       prev = p;
     }
-    // Market value: dashed, in the house colour (solid lines are lowest buyout, dotted are bids).
-    svg += `<path class="mkt-line" clip-path="url(#plot-clip)" d="${d}" fill="none" stroke="${st.color}" stroke-width="2" stroke-linejoin="round" stroke-dasharray="7 5"/>`;
+    // Market value: a solid line in the house colour over a soft fill (dashed lines are lowest buyout, dotted are bids).
+    const gid = `mv-fill-${s.house.id}`, op = series.length === 1 ? .32 : .12;
+    svg += `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${st.color};stop-opacity:${op}"/><stop offset="1" style="stop-color:${st.color};stop-opacity:0"/></linearGradient></defs>`;
+    let run = [], fill = "";
+    const flush = () => { if (run.length > 1) fill += `M${x(run[0].t).toFixed(1)},${pB}` + run.map(p => `L${x(p.t).toFixed(1)},${y(p.mkt).toFixed(1)}`).join("") + `L${x(run[run.length - 1].t).toFixed(1)},${pB}Z`; run = []; };
+    s.pts.forEach((p, i) => { if (i && !joined(s.pts[i - 1], p)) flush(); run.push(p); });
+    flush();
+    svg += `<path class="mkt-fill" clip-path="url(#plot-clip)" d="${fill}" fill="url(#${gid})" stroke="none"/>`;
+    svg += `<path class="mkt-line" clip-path="url(#plot-clip)" d="${d}" fill="none" stroke="${st.color}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>`;
     const last = s.pts[s.pts.length - 1];
     if (s.pts.length === 1 || s.pts.every(p => p === last)) svg += `<circle cx="${x(last.t)}" cy="${y(last.mkt)}" r="4" fill="${st.color}"/>`;
-    ends.push({ y: y(last.mkt), x: x(last.t), name: `${s.house.name[0]} mkt` });
+    ends.push({ y: y(last.mkt), x: x(last.t), name: moneyShort(last.mkt), tag: st.color, title: `${s.house.name} market value now` });
+    svg += `<line class="last-line" x1="${m.l}" x2="${W - m.r}" y1="${y(last.mkt)}" y2="${y(last.mkt)}" stroke="${st.color}"/>`;
   }
   // Lowest buyout per house: solid lines in the house colour.
   if (panes.low) for (const s of series) {
@@ -2605,7 +2613,7 @@ function drawChart(hist, range) {
     const st = HOUSE_STYLE[s.house.name] || { color: "var(--accent)" };
     let d = "", prev = null;
     for (const p of pts) { d += `${prev && joined(prev, p) ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.min).toFixed(1)}`; prev = p; }
-    svg += `<path class="low-line" clip-path="url(#plot-clip)" d="${d}" fill="none" stroke="${st.color}" stroke-width="1.75" stroke-linejoin="round"/>`;
+    svg += `<path class="low-line" clip-path="url(#plot-clip)" d="${d}" fill="none" stroke="${st.color}" stroke-width="1.25" stroke-linejoin="round" stroke-dasharray="4 3" opacity=".8"/>`;
     const last = pts[pts.length - 1];
     ends.push({ y: y(last.min), x: x(last.t), name: `${s.house.name[0]} low` });
   }
@@ -2637,8 +2645,8 @@ function drawChart(hist, range) {
     for (let i = 1; i < times.length; i++) gap = Math.min(gap, x(times[i]) - x(times[i - 1]));
     const bw = Math.max(1, Math.min(10, (isFinite(gap) ? gap : 20) - 1));
     svg += `<g class="axis"><line class="gridline" x1="${m.l}" x2="${W - m.r}" y1="${vT}" y2="${vT}"/><line class="baseline" x1="${m.l}" x2="${W - m.r}" y1="${vB}" y2="${vB}"/>
-      <text x="${m.l - 8}" y="${vT + 4}" text-anchor="end">${unitsShort(vMax)}</text><text x="${m.l - 8}" y="${vB}" text-anchor="end">0</text>
-      <text class="pane-label" x="${W - m.r + 6}" y="${vT + 9}">Units listed</text></g><g clip-path="url(#plot-clip)">`;
+      <text x="${W - m.r + 8}" y="${vT + 4}">${unitsShort(vMax)}</text><text x="${W - m.r + 8}" y="${vB}">0</text>
+      <text class="pane-label" x="${m.l + 4}" y="${vT + 11}">Units listed</text></g><g clip-path="url(#plot-clip)">`;
     times.forEach(t => {
       let base = 0;
       for (const s of series) {
@@ -2647,7 +2655,7 @@ function drawChart(hist, range) {
         const st = HOUSE_STYLE[s.house.name] || { color: "var(--accent)" };
         const y0 = vy(base), y1 = vy(base + q);
         // A thin surface gap between stacked segments, when the segment is tall enough to keep it.
-        svg += `<rect x="${(x(t) - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, y0 - y1 - (base && y0 - y1 > 3 ? 1 : 0)).toFixed(1)}" fill="${st.color}" opacity="${st.dash ? .7 : .85}"/>`;
+        svg += `<rect x="${(x(t) - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, y0 - y1 - (base && y0 - y1 > 3 ? 1 : 0)).toFixed(1)}" fill="${st.color}" opacity="${st.dash ? .4 : .5}"/>`;
         base += q;
       }
     });
@@ -2659,8 +2667,8 @@ function drawChart(hist, range) {
   if (panes.rsi) {
     const ry = v => rB - v / 100 * (rB - rT);
     svg += `<g class="axis">${[0, 30, 50, 70, 100].map(v => `<line class="${v === 30 || v === 70 ? "rsi-band" : v === 0 ? "baseline" : "gridline"}" x1="${m.l}" x2="${W - m.r}" y1="${ry(v)}" y2="${ry(v)}"/>`).join("")}
-      ${[30, 70].map(v => `<text x="${m.l - 8}" y="${ry(v) + 4}" text-anchor="end">${v}</text>`).join("")}
-      <text class="pane-label" x="${W - m.r + 6}" y="${rT + 9}">RSI ${RSI_N}</text></g>`;
+      ${[30, 70].map(v => `<text x="${W - m.r + 8}" y="${ry(v) + 4}">${v}</text>`).join("")}
+      <text class="pane-label" x="${m.l + 4}" y="${rT + 11}">RSI ${RSI_N}</text></g>`;
     const drawn = [];
     for (const s of series) {
       const pts = s.pts, r = rsi(pts);
@@ -2689,9 +2697,20 @@ function drawChart(hist, range) {
   }
   // Direct labels at line ends, nudged apart so they never overlap.
   ends.sort((a, b) => a.y - b.y);
-  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
-  svg += ends.map(e => `<text x="${W - m.r + 6}" y="${e.y + 4}" font-size="11" fill="var(--text-primary)">${esc(e.name)}</text>`).join("");
-  svg += `<line id="xh" y1="${m.t}" y2="${bottom}" stroke="var(--text-secondary)" stroke-width="1" opacity="0"/>`;
+  // Only market value (as tags) and Classic get labels on the price scale: lowest buyout and bids are told apart by
+  // the line key and the hover box, and their labels would sit on the scale's own numbers.
+  ends.splice(0, ends.length, ...ends.filter(e => e.tag || e.name.startsWith("Classic")));
+  // Value tags are 18 px tall, so labels keep 20 px apart; then the stack is pulled back inside the chart if it ran off the bottom.
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 20) ends[i].y = ends[i - 1].y + 20;
+  const over = ends.length ? ends[ends.length - 1].y - (pB - 9) : 0;
+  if (over > 0) for (const e of ends) e.y -= over;
+  svg += ends.map(e => e.tag
+    ? `<g class="price-tag"><title>${esc(e.title)}</title><rect x="${W - m.r + 2}" y="${e.y - 9}" width="${m.r - 4}" height="18" rx="4" style="fill:${e.tag}"/><text x="${W - m.r + 8}" y="${e.y + 4}">${esc(e.name)}</text></g>`
+    : `<text x="${W - m.r + 8}" y="${e.y + 4}" font-size="10.5" fill="var(--text-secondary)">${esc(e.name)}</text>`).join("");
+  svg += `<line id="xh" y1="${m.t}" y2="${bottom}" stroke="var(--text-secondary)" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>`;
+  svg += `<line id="yh" x1="${m.l}" x2="${W - m.r}" stroke="var(--text-secondary)" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>`;
+  svg += `<g id="yh-tag" class="axis-tag" opacity="0"><rect x="${W - m.r + 2}" width="${m.r - 4}" height="18" rx="4"/><text x="${W - m.r + 8}"></text></g>`;
+  svg += `<g id="xh-tag" class="axis-tag" opacity="0"><rect y="${H - 22}" width="96" height="18" rx="4"/><text y="${H - 9}" text-anchor="middle"></text></g>`;
   svg += `<rect id="zoom-band" class="zoom-band" x="0" y="${m.t}" width="0" height="${bottom - m.t}"/>`;
   svg += `<g id="xh-dots"></g><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${bottom - m.t}" fill="transparent" id="hit"/></svg><div class="tip" hidden></div>`;
   svg += zoom ? `<button type="button" class="fk zoom-reset" title="Back to the range you had picked (or double-click the chart)">Reset zoom</button>`
@@ -2706,7 +2725,19 @@ function drawChart(hist, range) {
     const px = (ev.clientX - box.left) * W / box.width;
     const tAt = t0 + (px - m.l) / (W - m.l - m.r) * (t1 - t0);
     const t = times.reduce((a, b) => Math.abs(b - tAt) < Math.abs(a - tAt) ? b : a);
-    xh.setAttribute("x1", x(t)); xh.setAttribute("x2", x(t)); xh.setAttribute("opacity", .5);
+    xh.setAttribute("x1", x(t)); xh.setAttribute("x2", x(t)); xh.setAttribute("opacity", .7);
+    // Horizontal line and price at the pointer's height (price pane only), time under the vertical line.
+    const py = (ev.clientY - box.top) * H / box.height, yh = svgEl.querySelector("#yh"), yTag = svgEl.querySelector("#yh-tag"), xTag = svgEl.querySelector("#xh-tag");
+    if (py >= m.t && py <= pB) {
+      yh.setAttribute("y1", py); yh.setAttribute("y2", py); yh.setAttribute("opacity", .5);
+      yTag.querySelector("rect").setAttribute("y", py - 9); yTag.querySelector("text").setAttribute("y", py + 4);
+      yTag.querySelector("text").textContent = moneyShort(yMin + (pB - py) / (pB - m.t) * (yMax - yMin));
+      yTag.setAttribute("opacity", 1);
+    } else { yh.setAttribute("opacity", 0); yTag.setAttribute("opacity", 0); }
+    const xl = Math.max(m.l, Math.min(x(t) - 48, W - m.r - 96));
+    xTag.querySelector("rect").setAttribute("x", xl); xTag.querySelector("text").setAttribute("x", xl + 48);
+    xTag.querySelector("text").textContent = new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: t1 - t0 > 20 * 86400 ? undefined : "numeric" });
+    xTag.setAttribute("opacity", 1);
     // Compact tag: house colour, market value / lowest buyout (and RSI when that pane is on).
     // It sits beside the cursor on the side with more room, at the height farthest from the lines.
     let rows = "", dotSvg = "";
@@ -2744,7 +2775,10 @@ function drawChart(hist, range) {
     tip.style.left = `${left}px`;
     tip.style.top = `${Math.max(0, bestTop)}px`;
   });
-  svgEl.querySelector("#hit").addEventListener("mouseleave", () => { tip.hidden = true; xh.setAttribute("opacity", 0); dots.innerHTML = ""; });
+  svgEl.querySelector("#hit").addEventListener("mouseleave", () => {
+    tip.hidden = true; xh.setAttribute("opacity", 0); dots.innerHTML = "";
+    for (const id of ["#yh", "#yh-tag", "#xh-tag"]) svgEl.querySelector(id).setAttribute("opacity", 0);
+  });
   // Drag to zoom: press, drag across a stretch of time (a band shows it), let go to zoom to it.
   // Double-click or Reset zoom goes back. Pointer events, so a finger drag works too.
   const hit = svgEl.querySelector("#hit"), band = svgEl.querySelector("#zoom-band");
