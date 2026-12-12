@@ -27,14 +27,14 @@ async function getJSON(path) {
 }
 
 // Every file the tables are built from, fetched together. Optional ones come back null when missing.
-async function fetchCore() {
+async function fetchCore({ withVariants = true } = {}) {
   const [meta, latest, items, trends, invest, market, retailLaunches, variants, liquidity, spreads, gapLad, vendor] = await Promise.all([
     getJSON("data/meta.json"), getJSON("data/latest.json"), getJSON("data/items.json"),
     getJSON("data/trends.json").catch(() => null), // optional: written by newer collector runs
     getJSON("data/invest.json").catch(() => null),  // optional: investment signals
     getJSON("data/market.json").catch(() => null),  // optional: gold traded per day
     getJSON("data/retail_launches.json").catch(() => null),  // optional: retail prices around expansion launches
-    getJSON("data/variants.json").catch(() => null),  // optional: random-suffix variants ("of the Bear")
+    withVariants ? getJSON("data/variants.json").catch(() => null) : null,  // optional: random-suffix variants ("of the Bear"); the first load fetches it after the page is drawn
     getJSON("data/liquidity.json").catch(() => null),  // optional: sold per day and sell-through per house
     getJSON("data/spreads.json").catch(() => null),  // optional: same-house undercuts and gear bids
     getJSON("data/gaps.json").catch(() => null),  // optional: cheap listings per house, for "how many to buy"
@@ -44,6 +44,7 @@ async function fetchCore() {
 }
 // Put fetched data into state and build the item rows (state.rowsAll).
 function applyCore(d) {
+  state.core = d;
   state.vendor = d.vendor || {};
   state.spreads = d.spreads;
   state.gapLad = d.gapLad;
@@ -97,7 +98,7 @@ function loadLate() {
 async function load() {
   const status = document.getElementById("status");
   try {
-    applyCore(await fetchCore());
+    applyCore(await fetchCore({ withVariants: false }));
   } catch (e) {
     status.textContent = "No price data yet. The first hourly update hasn't run.";
     live.start();  // the first update may land while this page is open
@@ -113,8 +114,17 @@ async function load() {
   initFilters(); renderTicker(); renderPrices(); renderGaps(); renderWatch(); renderMovers(); renderInvest(); renderMarket(); renderTrades();
   loadLate();
   state.loaded = true;
-  alCheck();
+  // Price alerts wait for the variants, so an alert on a suffix item isn't checked against a missing row.
+  loadVariants().finally(alCheck);
   live.start();
+}
+// variants.json is the largest file (about 4 MB, 0.8 MB compressed), so the first load draws the page
+// without it and adds the suffix items (gear "of the Bear" and so on) as soon as it arrives.
+async function loadVariants() {
+  const v = await getJSON("data/variants.json").catch(() => null);
+  if (!v || state.variants || live.busy || !state.core) return;  // a live update got there first
+  applyCore({ ...state.core, variants: v });
+  live.redraw(false, { late: false });
 }
 
 // ---------- patch notes (News › Patch notes) ----------
@@ -767,11 +777,13 @@ function initRealm() {
 // Blizzard took the auction snapshot the prices come from (each house's Last-Modified). One time
 // when the houses agree within 10 minutes, else one per house; ⚠ when a snapshot is over 2 hours old.
 const STALE_SNAPSHOT = 2 * 3600;
+const STALE_RUN = 90 * 60;  // the update runs hourly: 90 min without one means a run was missed
 function freshText(t) {
   const now = Date.now() / 1000;
   const snaps = (state.meta.houses || []).map(h => ({ h, t: Date.parse(h.lastModified || "") / 1000 })).filter(x => x.t > 0);
   const hhmm = sec => new Date(sec * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const run = `<span class="dim" title="When our hourly update last ran. Every run resets this, even one that found no new Blizzard data.">UPDATED ${t ? timeAgo(t).toUpperCase() : "UNKNOWN"}</span>`;
+  const late = t && now - t > STALE_RUN;
+  const run = `<span class="${late ? "warn-stale" : "dim"}" title="When our hourly update last ran. Every run resets this, even one that found no new Blizzard data.${late ? "\n\nOver 90 minutes ago: the hourly update is late or failed, so prices on this page may be out of date." : ""}">${late ? "⚠ " : ""}UPDATED ${t ? timeAgo(t).toUpperCase() : "UNKNOWN"}</span>`;
   if (!snaps.length) return run;
   const old = snaps.filter(x => now - x.t > STALE_SNAPSHOT);
   const tip = `Blizzard's auction snapshot each house's prices come from:\n` +
@@ -867,7 +879,7 @@ const live = {
     }
   },
   // Redraw every tab with the new data, keeping what the person set up.
-  redraw(housesChanged) {
+  redraw(housesChanged, { late = true } = {}) {
     const scrolls = [document.scrollingElement, ...document.querySelectorAll(".scroll, .book-scroll, .col-watch .scroll")]
       .map(el => [el, el.scrollTop, el.scrollLeft]);
     initRealm();
@@ -878,7 +890,7 @@ const live = {
     if (state.view === "flips") renderSpreads();
     if (state.view === "sectors") renderSectors();
     if (state.craft && !state.craft.missing) { state.craft = null; renderCraft(); }
-    loadLate();
+    if (late) loadLate();
     for (const [el, top, left] of scrolls) if (el.isConnected) { el.scrollTop = top; el.scrollLeft = left; }
     const d = document.getElementById("detail");
     if (d.open && state.detailId != null) openDetail(state.detailId, { keep: true });
@@ -3284,7 +3296,7 @@ function statsPage(btn) {
 const tabButtons = document.querySelectorAll('.tabs [role="tab"]');
 function showView(btn) {
   if (btn.dataset.view !== state.view) statsPage(btn);
-  tabButtons.forEach(x => x.setAttribute("aria-selected", x === btn));
+  tabButtons.forEach(x => { x.setAttribute("aria-selected", x === btn); x.tabIndex = x === btn ? 0 : -1; });
   document.querySelectorAll("#mbar [data-mview]").forEach(x => x.setAttribute("aria-current", x.dataset.mview === btn.dataset.view ||
     (x.dataset.mview === "more" && ["gaps", "craft", "invest", "sectors"].includes(btn.dataset.view)) ? "page" : "false"));
   const more = document.getElementById("mbar-more");
@@ -3301,6 +3313,19 @@ function showView(btn) {
   if (btn.dataset.view === "news") renderNews();
 }
 tabButtons.forEach(b => b.onclick = () => showView(b));
+// Tabs work like tabs for keyboards and screen readers: Tab reaches the selected one, the arrow keys
+// (and Home / End) move between them and open the one they land on.
+tabButtons.forEach(b => { b.tabIndex = b.getAttribute("aria-selected") === "true" ? 0 : -1; });
+document.querySelector('.tabs[role="tablist"]').addEventListener("keydown", e => {
+  const list = [...tabButtons], i = list.indexOf(document.activeElement);
+  if (i < 0) return;
+  const to = e.key === "ArrowRight" ? (i + 1) % list.length : e.key === "ArrowLeft" ? (i - 1 + list.length) % list.length
+    : e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : -1;
+  if (to < 0) return;
+  e.preventDefault();
+  list[to].focus();
+  showView(list[to]);
+});
 // The landing pageview: the tab the page opens on (News).
 statsPage([...tabButtons].find(b => b.dataset.view === state.view) || tabButtons[0]);
 // Phones: a bottom bar in place of the F-key tabs. More opens the rest of the views.
